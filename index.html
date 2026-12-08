@@ -1,0 +1,2691 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Light Monitor &amp; Smart Home — ESP32 MQTT</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --bg-elevated: #0e1628;
+    --card: rgba(17, 25, 43, 0.86);
+    --card-border: rgba(148, 163, 184, 0.14);
+    --card-border-hover: rgba(148, 163, 184, 0.28);
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-strong: #0284c7;
+    --emerald: #22c55e;
+    --emerald-soft: rgba(34, 197, 94, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.15);
+    --rose: #ef4444;
+    --rose-soft: rgba(239, 68, 68, 0.15);
+    --violet: #a78bfa;
+    --violet-soft: rgba(167, 139, 250, 0.15);
+    --radius: 16px;
+    --radius-sm: 10px;
+    --shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.75);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.12), transparent 36%),
+      radial-gradient(circle at 88% 14%, rgba(167, 139, 250, 0.10), transparent 34%),
+      radial-gradient(circle at 50% 95%, rgba(245, 158, 11, 0.06), transparent 40%);
+    z-index: 0;
+  }
+
+  .shell {
+    position: relative;
+    z-index: 1;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(167, 139, 250, 0.2));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 8px 24px -10px rgba(56, 189, 248, 0.6);
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .brand-sub {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Status Banner */
+  .status-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    backdrop-filter: blur(14px);
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    border: 1px solid transparent;
+  }
+
+  .status-pill.online { background: var(--emerald-soft); color: #4ade80; border-color: rgba(74, 222, 128, 0.3); }
+  .status-pill.connecting { background: var(--amber-soft); color: #fbbf24; border-color: rgba(251, 191, 36, 0.3); }
+  .status-pill.offline { background: var(--rose-soft); color: #f87171; border-color: rgba(248, 113, 113, 0.3); }
+  .status-pill.demo { background: var(--violet-soft); color: #c4b5fd; border-color: rgba(196, 181, 253, 0.35); }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .dot.pulse {
+    animation: pulseDot 1.6s infinite ease-in-out;
+  }
+
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.45); opacity: 0.5; }
+  }
+
+  .status-meta {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .mono { font-family: var(--mono); }
+
+  .topic-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid var(--card-border);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+  }
+
+  /* Cards & Layout */
+  .grid-main {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .grid-two {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 20px;
+    backdrop-filter: blur(14px);
+    box-shadow: var(--shadow);
+    transition: border-color 0.2s ease;
+  }
+
+  .card:hover { border-color: var(--card-border-hover); }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--text-muted);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+
+  .badge.warn { background: var(--amber-soft); color: #fbbf24; border-color: rgba(251, 191, 36, 0.3); }
+  .badge.ok { background: var(--emerald-soft); color: #4ade80; border-color: rgba(74, 222, 128, 0.3); }
+  .badge.err { background: var(--rose-soft); color: #f87171; border-color: rgba(248, 113, 113, 0.3); }
+
+  /* Buttons & Inputs */
+  button {
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 9px 14px;
+    cursor: pointer;
+    color: var(--text);
+    background: rgba(51, 65, 85, 0.6);
+    transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  button:hover:not(:disabled) {
+    transform: translateY(-1px);
+    background: rgba(71, 85, 105, 0.8);
+  }
+
+  button:active:not(:disabled) { transform: translateY(0); }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    border-color: rgba(56, 189, 248, 0.4);
+    box-shadow: 0 8px 20px -10px rgba(14, 165, 233, 0.8);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #38bdf8, #3b82f6);
+  }
+
+  .btn-success {
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    border-color: rgba(74, 222, 128, 0.35);
+  }
+  .btn-success:hover:not(:disabled) {
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+  }
+
+  .btn-danger {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+  }
+
+  .btn-ghost {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: var(--card-border);
+    color: var(--text-muted);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--card-border-hover);
+    background: rgba(30, 41, 59, 0.85);
+  }
+
+  .btn-sm {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+  }
+
+  input[type="text"],
+  input[type="number"],
+  select {
+    background: rgba(9, 14, 26, 0.9);
+    color: var(--text);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  input:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .hint {
+    font-size: 0.79rem;
+    color: var(--text-muted);
+    margin: 6px 0 0;
+  }
+
+  /* Setup Screen */
+  .setup-wrap {
+    max-width: 560px;
+    margin: 48px auto;
+  }
+
+  .setup-card {
+    padding: 28px;
+  }
+
+  .field {
+    margin-bottom: 14px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .field input, .field select { width: 100%; }
+
+  .error-text {
+    color: #f87171;
+    font-size: 0.82rem;
+    min-height: 18px;
+    margin-top: 8px;
+  }
+
+  /* Sensor Cards */
+  .sensor-pair {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .sensor-box {
+    background: rgba(9, 14, 26, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 14px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .sensor-box.primary {
+    border-color: rgba(56, 189, 248, 0.25);
+  }
+
+  .sensor-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .sensor-lux {
+    font-size: 2rem;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  .sensor-lux.uncal {
+    font-size: 1.25rem;
+    color: var(--amber);
+    padding: 6px 0;
+  }
+
+  .sensor-unit {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    margin-top: 2px;
+    margin-bottom: 12px;
+  }
+
+  .meter-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.12);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #38bdf8, #fbbf24);
+    transition: width 0.35s ease;
+  }
+
+  .sensor-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+
+  .metric-chip {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    border-radius: 8px;
+    padding: 6px 9px;
+  }
+
+  .metric-chip span {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+  }
+
+  .metric-chip strong {
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Telemetry Chart */
+  .chart-wrap {
+    background: rgba(9, 14, 26, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 14px;
+    padding: 12px;
+    position: relative;
+  }
+
+  .chart-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .seg {
+    display: inline-flex;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid var(--card-border);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .seg button {
+    padding: 5px 10px;
+    font-size: 0.75rem;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    border: none;
+  }
+
+  .seg button.active {
+    background: rgba(56, 189, 248, 0.2);
+    color: #7dd3fc;
+  }
+
+  .chart-legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .legend-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 4px;
+  }
+
+  canvas#telemetryCanvas {
+    width: 100%;
+    height: 190px;
+    display: block;
+    cursor: crosshair;
+  }
+
+  .chart-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(7, 11, 20, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 0.74rem;
+    font-family: var(--mono);
+    color: var(--text);
+    display: none;
+    z-index: 5;
+    white-space: nowrap;
+  }
+
+  /* Smart Home Lamp Card */
+  .lamp-stage {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 16px;
+    border-radius: 14px;
+    background: rgba(9, 14, 26, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    margin-bottom: 16px;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+  }
+
+  .lamp-stage.is-on {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: radial-gradient(circle at 46px 50%, rgba(245, 158, 11, 0.18), rgba(9, 14, 26, 0.78) 65%);
+    box-shadow: 0 0 36px -14px rgba(245, 158, 11, 0.55);
+  }
+
+  .bulb-orb {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    transition: all 0.3s ease;
+  }
+
+  .lamp-stage.is-on .bulb-orb {
+    background: radial-gradient(circle, #fde68a 0%, #f59e0b 65%, #b45309 100%);
+    border-color: rgba(253, 224, 71, 0.75);
+    box-shadow: 0 0 28px rgba(245, 158, 11, 0.75);
+    color: #451a03;
+  }
+
+  .lamp-info-title {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+  }
+
+  .lamp-state-text {
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .lamp-state-text.on { color: #fbbf24; }
+  .lamp-state-text.off { color: #94a3b8; }
+
+  .mode-switch {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    background: rgba(9, 14, 26, 0.85);
+    padding: 5px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    margin-bottom: 14px;
+  }
+
+  .mode-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    padding: 10px;
+  }
+
+  .mode-btn.active {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(37, 99, 235, 0.28));
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #e0f2fe;
+  }
+
+  .lamp-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .lamp-btn-active-on {
+    box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.6), 0 10px 24px -10px rgba(34, 197, 94, 0.8);
+  }
+
+  .lamp-btn-active-off {
+    box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.6), 0 10px 24px -10px rgba(239, 68, 68, 0.8);
+  }
+
+  /* Threshold Designer */
+  .hyst-bar {
+    position: relative;
+    height: 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid var(--card-border);
+    overflow: hidden;
+    margin: 12px 0 8px;
+  }
+
+  .hyst-zone-on {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.65), rgba(245, 158, 11, 0.35));
+    transition: width 0.2s ease;
+  }
+
+  .hyst-zone-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(56, 189, 248, 0.22),
+      rgba(56, 189, 248, 0.22) 6px,
+      rgba(56, 189, 248, 0.08) 6px,
+      rgba(56, 189, 248, 0.08) 12px
+    );
+    transition: left 0.2s ease, width 0.2s ease;
+  }
+
+  .hyst-zone-off {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background: rgba(100, 116, 139, 0.22);
+    transition: width 0.2s ease;
+  }
+
+  .hyst-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .threshold-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .slider-box {
+    background: rgba(9, 14, 26, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 12px;
+    padding: 12px;
+  }
+
+  .slider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  .slider-box input[type="number"] {
+    width: 96px;
+    padding: 6px 8px;
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    text-align: right;
+  }
+
+  /* Calibration Section */
+  .cal-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .cal-controls input {
+    width: 150px;
+    font-family: var(--mono);
+  }
+
+  .cal-split {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .table-wrap {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 12px;
+    background: rgba(9, 14, 26, 0.65);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th, td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    background: #0d1526;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.74rem;
+    z-index: 2;
+  }
+
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(56, 189, 248, 0.05); }
+
+  .empty-row {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 24px 12px;
+  }
+
+  .curve-box {
+    background: rgba(9, 14, 26, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 12px;
+    padding: 10px;
+  }
+
+  svg#calSvg {
+    width: 100%;
+    height: 185px;
+    display: block;
+  }
+
+  /* Event Log & System Info */
+  .log-list {
+    max-height: 185px;
+    overflow-y: auto;
+    background: rgba(9, 14, 26, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 12px;
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+  }
+
+  .log-item {
+    display: flex;
+    gap: 8px;
+    padding: 4px 0;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.08);
+  }
+  .log-item:last-child { border-bottom: none; }
+  .log-time { color: var(--text-dim); flex-shrink: 0; }
+  .log-tag { font-weight: 700; flex-shrink: 0; }
+  .log-tag.ok { color: #4ade80; }
+  .log-tag.err { color: #f87171; }
+  .log-tag.info { color: #38bdf8; }
+  .log-tag.cmd { color: #c4b5fd; }
+
+  .sys-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .sys-item {
+    background: rgba(9, 14, 26, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .sys-item span {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  .sys-item strong {
+    font-size: 0.84rem;
+    word-break: break-all;
+  }
+
+  /* Toast stack */
+  .toast-stack {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 50;
+    max-width: 360px;
+    pointer-events: none;
+  }
+
+  .toast {
+    pointer-events: auto;
+    background: rgba(11, 18, 33, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-left-width: 4px;
+    border-radius: 12px;
+    padding: 11px 14px;
+    font-size: 0.84rem;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+    animation: slideIn 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .toast.ok { border-left-color: var(--emerald); }
+  .toast.err { border-left-color: var(--rose); color: #fecaca; }
+  .toast.info { border-left-color: var(--accent); }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Modal / Drawer */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 15, 0.72);
+    backdrop-filter: blur(6px);
+    display: none;
+    place-items: center;
+    padding: 16px;
+    z-index: 60;
+  }
+  .modal-backdrop.open { display: grid; }
+
+  .modal {
+    width: 100%;
+    max-width: 460px;
+    background: #0e1628;
+    border: 1px solid var(--card-border-hover);
+    border-radius: var(--radius);
+    padding: 22px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 920px) {
+    .grid-main, .grid-two, .cal-split {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .sensor-pair, .threshold-inputs, .sys-grid {
+      grid-template-columns: 1fr;
+    }
+    .cal-controls input { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18h6"/><path d="M10 22h4"/>
+          <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+        </svg>
+      </div>
+      <div>
+        <h1>LIGHT MONITOR &amp; SMART HOME</h1>
+        <div class="brand-sub">
+          <span>ESP32 MQTT Interactive Dashboard</span>
+          <span class="topic-chip hidden" id="headerTopicChip"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-actions hidden" id="topbarActions">
+      <button type="button" class="btn-ghost btn-sm" id="btnToggleDemo">Simulation: OFF</button>
+      <button type="button" class="btn-ghost btn-sm" id="btnOpenSettings">Broker &amp; Topic</button>
+    </div>
+  </header>
+
+  <!-- SETUP VIEW -->
+  <section class="setup-wrap hidden" id="setupView">
+    <div class="card setup-card">
+      <div class="card-head">
+        <h2 class="card-title">Hubungkan Perangkat ESP32</h2>
+        <span class="badge">MQTT WebSocket</span>
+      </div>
+      <p class="hint" style="margin-top:0; margin-bottom:16px;">
+        Samakan dengan <code>TOPIC_BASE</code> di sketch ESP32. Topic hanya disimpan di browser ini (`localStorage`).
+        Bisa juga lewat URL: <code>?topic=lightmon/idkamu</code>
+      </p>
+
+      <form id="setupForm">
+        <div class="field">
+          <label for="topicInput">Topic Base</label>
+          <input id="topicInput" type="text" placeholder="lightmon/idkamu" autocomplete="off" required>
+        </div>
+
+        <div class="field">
+          <label for="setupBrokerSelect">MQTT Broker (WSS)</label>
+          <select id="setupBrokerSelect">
+            <option value="wss://broker.emqx.io:8084/mqtt">EMQX Public (wss://broker.emqx.io:8084/mqtt)</option>
+            <option value="wss://broker.hivemq.com:8884/mqtt">HiveMQ Public (wss://broker.hivemq.com:8884/mqtt)</option>
+            <option value="custom">Custom Broker URL...</option>
+          </select>
+        </div>
+
+        <div class="field hidden" id="setupCustomBrokerWrap">
+          <label for="setupCustomBroker">Custom WSS URL</label>
+          <input id="setupCustomBroker" type="text" placeholder="wss://your-broker:8084/mqtt">
+        </div>
+
+        <div class="error-text" id="setupErr"></div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+          <button type="submit" class="btn-primary" style="flex:1;">Hubungkan ke MQTT</button>
+          <button type="button" class="btn-ghost" id="btnStartDemoFromSetup">Coba Mode Simulasi</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- MAIN DASHBOARD -->
+  <main class="hidden" id="appView">
+
+    <!-- LIVE STATUS BAR -->
+    <div class="status-strip">
+      <div class="status-left">
+        <div class="status-pill connecting" id="connPill">
+          <span class="dot pulse"></span>
+          <span id="connText">MENYAMBUNG KE BROKER...</span>
+        </div>
+        <div class="status-meta">
+          <span>ESP32: <strong id="deviceStatusLabel">unknown</strong></span>
+          <span>Data terakhir: <strong id="lastSeenLabel">---</strong></span>
+          <span>Paket: <strong id="packetCountLabel">0</strong></span>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button type="button" class="btn-ghost btn-sm" id="btnReconnect">Reconnect</button>
+      </div>
+    </div>
+
+    <!-- DEMO BANNER (if simulation active) -->
+    <div class="card hidden" id="demoControlBar" style="margin-bottom:16px; border-color: rgba(167, 139, 250, 0.35); padding:14px 18px;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+        <div>
+          <strong style="color:#c4b5fd;">Mode Simulasi Interaktif Aktif</strong>
+          <div class="hint" style="margin-top:2px;">Menguji UI tanpa ESP32. Geser intensitas cahaya ruangan untuk melihat respons auto-threshold &amp; grafik.</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; min-width:250px; flex:1; max-width:380px;">
+          <span class="hint" style="margin:0; white-space:nowrap;">Cahaya: <strong id="simAmbientLabel" class="mono">120 Lux</strong></span>
+          <input type="range" id="simAmbientSlider" min="5" max="450" value="120">
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 1: SENSORS + SMART HOME CONTROL -->
+    <div class="grid-main">
+      <!-- Sensor Monitoring + Live Chart -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">Sensor Monitoring</h2>
+          <span class="badge" id="calHintBadge">Dual Sensor Telemetry</span>
+        </div>
+
+        <div class="sensor-pair">
+          <!-- LDR -->
+          <div class="sensor-box primary">
+            <div class="sensor-label">
+              <span>LDR (Control Sensor)</span>
+              <span class="badge ok">Primary</span>
+            </div>
+            <div class="sensor-lux" id="ldrLux">---</div>
+            <div class="sensor-unit">Lux</div>
+            <div class="meter-track"><div class="meter-fill" id="ldrMeter"></div></div>
+            <div class="sensor-metrics">
+              <div class="metric-chip"><span>ADC (0–4095)</span><strong id="ldrADC">---</strong></div>
+              <div class="metric-chip"><span>AO Voltage</span><strong id="ldrV">--- V</strong></div>
+            </div>
+          </div>
+
+          <!-- Photodiode -->
+          <div class="sensor-box">
+            <div class="sensor-label">
+              <span>Photodiode</span>
+              <span class="badge">Secondary</span>
+            </div>
+            <div class="sensor-lux" id="photoLux">---</div>
+            <div class="sensor-unit">Lux</div>
+            <div class="meter-track"><div class="meter-fill" id="photoMeter" style="background:linear-gradient(90deg, #a78bfa, #38bdf8);"></div></div>
+            <div class="sensor-metrics">
+              <div class="metric-chip"><span>ADC (0–4095)</span><strong id="photoADC">---</strong></div>
+              <div class="metric-chip"><span>AO Voltage</span><strong id="photoV">--- V</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Interactive Chart -->
+        <div class="chart-wrap">
+          <div class="chart-toolbar">
+            <div class="seg" id="chartMetricSeg">
+              <button type="button" class="active" data-metric="lux">Lux</button>
+              <button type="button" data-metric="adc">ADC</button>
+              <button type="button" data-metric="volt">Voltage</button>
+            </div>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#38bdf8;"></i>LDR</span>
+              <span><i class="legend-dot" style="background:#a78bfa;"></i>Photodiode</span>
+              <span id="thresholdLegend"><i class="legend-dot" style="background:#f59e0b;"></i>ON/OFF Threshold</span>
+            </div>
+          </div>
+          <canvas id="telemetryCanvas"></canvas>
+          <div class="chart-tooltip" id="chartTooltip"></div>
+        </div>
+        <p class="hint">Lux muncul setelah minimal dua titik kalibrasi dimasukkan ke firmware. Arahkan kursor ke grafik untuk melihat nilai detail.</p>
+      </section>
+
+      <!-- Smart Home Control -->
+      <section class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="card-head">
+            <h2 class="card-title">Smart Home Control</h2>
+            <span class="badge" id="modeBadge">MODE: ---</span>
+          </div>
+
+          <div class="lamp-stage" id="lampStage">
+            <div class="bulb-orb" id="bulbOrb" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18h6"/><path d="M10 22h4"/>
+                <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+              </svg>
+            </div>
+            <div>
+              <div class="lamp-info-title">Lamp Relay Status</div>
+              <div class="lamp-state-text off" id="lampText">---</div>
+              <div class="hint" id="lampSubHint" style="margin-top:2px;">Menunggu status relay dari ESP32</div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:8px; font-size:0.8rem; color:var(--text-muted); font-weight:600;">Operation Mode</div>
+          <div class="mode-switch">
+            <button type="button" class="mode-btn ctl" id="btnModeManual">MANUAL</button>
+            <button type="button" class="mode-btn ctl" id="btnModeAuto">AUTOMATIC</button>
+          </div>
+
+          <div style="margin-bottom:8px; font-size:0.8rem; color:var(--text-muted); font-weight:600; display:flex; justify-content:space-between;">
+            <span>Manual Relay Override</span>
+            <span class="hint" id="manualLockTag" style="margin:0; color:#fbbf24;"></span>
+          </div>
+          <div class="lamp-actions">
+            <button type="button" class="btn-success ctl lamp-ctl" id="btnLampOn">LAMP ON</button>
+            <button type="button" class="btn-danger ctl lamp-ctl" id="btnLampOff">LAMP OFF</button>
+          </div>
+        </div>
+
+        <p class="hint" style="margin-top:14px;">
+          Tombol manual dikunci otomatis saat mode <strong>AUTOMATIC</strong> aktif karena ESP32 mengontrol lampu berdasarkan threshold LDR.
+        </p>
+      </section>
+    </div>
+
+    <!-- ROW 2: THRESHOLD + CALIBRATION -->
+    <div class="grid-two">
+      <!-- Automatic Threshold -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">Automatic Threshold (Hysteresis)</h2>
+          <span class="badge hidden" id="thresholdDirtyBadge">Belum Disimpan</span>
+        </div>
+
+        <div class="hyst-bar" aria-label="Hysteresis visualization">
+          <div class="hyst-zone-on" id="hystOnZone"></div>
+          <div class="hyst-zone-band" id="hystBandZone"></div>
+          <div class="hyst-zone-off" id="hystOffZone"></div>
+        </div>
+        <div class="hyst-labels">
+          <span>ON &lt; <strong id="hystOnLabel" class="mono">100</strong> Lux</span>
+          <span style="color:#7dd3fc;">Deadband: <strong id="hystGapLabel" class="mono">50</strong> Lux</span>
+          <span>OFF &gt; <strong id="hystOffLabel" class="mono">150</strong> Lux</span>
+        </div>
+
+        <div class="threshold-inputs">
+          <div class="slider-box">
+            <div class="slider-head">
+              <span style="color:#fbbf24;">Turn ON below</span>
+              <input id="onThreshold" type="number" value="100" min="0" step="any">
+            </div>
+            <input id="onThresholdRange" type="range" min="0" max="1000" step="1" value="100">
+          </div>
+
+          <div class="slider-box">
+            <div class="slider-head">
+              <span style="color:#94a3b8;">Turn OFF above</span>
+              <input id="offThreshold" type="number" value="150" min="0" step="any">
+            </div>
+            <input id="offThresholdRange" type="range" min="0" max="1000" step="1" value="150">
+          </div>
+        </div>
+
+        <div id="thresholdErr" class="error-text" style="margin-top:0; margin-bottom:10px;"></div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <button type="button" class="btn-primary ctl" id="btnSaveThreshold">SAVE THRESHOLD</button>
+          <button type="button" class="btn-ghost hidden" id="btnResetThreshold">Batal / Sync ESP32</button>
+        </div>
+        <p class="hint">OFF threshold harus lebih besar dari ON threshold untuk mencegah relay berkedip cepat.</p>
+      </section>
+
+      <!-- Sensor Calibration -->
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">Sensor Calibration</h2>
+          <span class="badge ok">Records: <strong id="recordCount">0</strong></span>
+        </div>
+
+        <p class="hint" style="margin-top:0; margin-bottom:10px;">
+          Masukkan nilai referensi dari lux meter digital, lalu tekan Capture. Data tersimpan di browser ini (<code>localStorage</code>).
+        </p>
+
+        <div class="cal-controls">
+          <input id="referenceLux" type="number" min="0.01" step="any" placeholder="Ref Lux (cth: 250)">
+          <button type="button" class="btn-success ctl" id="btnCapture">CAPTURE DATA</button>
+          <button type="button" class="btn-ghost" id="btnExportCSV">EXPORT CSV</button>
+          <button type="button" class="btn-danger" id="btnClearRecords">CLEAR ALL</button>
+        </div>
+
+        <div class="cal-split">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Ref Lux</th>
+                  <th>LDR ADC / V</th>
+                  <th>Photo ADC / V</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="recordsTbody">
+                <tr><td colspan="5" class="empty-row">Belum ada data kalibrasi.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="curve-box">
+            <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--text-muted); margin-bottom:4px;">
+              <span>Kurva Kalibrasi (ADC vs Lux)</span>
+              <span><span style="color:#38bdf8;">● LDR</span> &nbsp;<span style="color:#a78bfa;">● Photo</span></span>
+            </div>
+            <svg id="calSvg" viewBox="0 0 280 175" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ROW 3: SYSTEM INFO + LIVE MQTT LOG -->
+    <div class="grid-two">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">System Information</h2>
+          <button type="button" class="btn-ghost btn-sm" id="btnChangeTopic">Ganti Topic</button>
+        </div>
+        <div class="sys-grid">
+          <div class="sys-item"><span>Broker WSS</span><strong id="brokerLabel">---</strong></div>
+          <div class="sys-item"><span>Topic Base</span><strong id="topicLabel">---</strong></div>
+          <div class="sys-item"><span>Relay Logic</span><strong>ACTIVE HIGH</strong></div>
+          <div class="sys-item"><span>Control Sensor</span><strong>LDR (Channel 1)</strong></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">MQTT Activity Log</h2>
+          <button type="button" class="btn-ghost btn-sm" id="btnClearLog">Clear Log</button>
+        </div>
+        <div class="log-list" id="logList">
+          <div class="log-item"><span class="log-time">--:--:--</span><span class="log-tag info">SYS</span><span>Dashboard siap.</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- SETTINGS / CONNECTION MODAL -->
+<div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal">
+    <div class="card-head" style="margin-bottom:12px;">
+      <h3 class="card-title" id="settingsTitle">Pengaturan Broker &amp; Topic</h3>
+      <button type="button" class="btn-ghost btn-sm" id="btnCloseSettings">Tutup</button>
+    </div>
+    <div class="field">
+      <label for="modalTopicInput">Topic Base</label>
+      <input id="modalTopicInput" type="text" placeholder="lightmon/idkamu">
+    </div>
+    <div class="field">
+      <label for="modalBrokerSelect">Broker URL</label>
+      <select id="modalBrokerSelect">
+        <option value="wss://broker.emqx.io:8084/mqtt">EMQX Public (wss://broker.emqx.io:8084/mqtt)</option>
+        <option value="wss://broker.hivemq.com:8884/mqtt">HiveMQ Public (wss://broker.hivemq.com:8884/mqtt)</option>
+        <option value="custom">Custom Broker URL...</option>
+      </select>
+    </div>
+    <div class="field hidden" id="modalCustomBrokerWrap">
+      <label for="modalCustomBroker">Custom WSS URL</label>
+      <input id="modalCustomBroker" type="text" placeholder="wss://your-broker:8084/mqtt">
+    </div>
+    <div class="error-text" id="modalErr"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="btnCancelSettings">Batal</button>
+      <button type="button" class="btn-primary" id="btnApplySettings">Simpan &amp; Hubungkan</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM CLEAR MODAL (Non-blocking, keeps MQTT alive!) -->
+<div class="modal-backdrop" id="confirmClearModal" role="dialog" aria-modal="true" aria-labelledby="confirmClearTitle">
+  <div class="modal" style="max-width:400px;">
+    <h3 class="card-title" id="confirmClearTitle" style="margin-bottom:8px;">Hapus Semua Data Kalibrasi?</h3>
+    <p class="hint" style="margin-top:0;">
+      Seluruh rekaman kalibrasi (<strong id="confirmClearCount">0</strong> baris) untuk topic ini di browser akan dihapus permanen.
+    </p>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="btnCancelClear">Batal</button>
+      <button type="button" class="btn-danger" id="btnConfirmClear">Ya, Hapus Semua</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST STACK -->
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  const DEFAULT_BROKER = "wss://broker.emqx.io:8084/mqtt";
+  const KNOWN_BROKERS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt"
+  ];
+  const OFFLINE_TIMEOUT_MS = 5000;
+  const MAX_HISTORY_POINTS = 60;
+  const MAX_LOG_ITEMS = 60;
+
+  const $ = id => document.getElementById(id);
+
+  function safeGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+  function safeSet(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
+  function safeRemove(k) { try { localStorage.removeItem(k); } catch {} }
+
+  function validTopic(t) {
+    return /^[A-Za-z0-9_\-]+(\/[A-Za-z0-9_\-]+)*$/.test(t);
+  }
+
+  function validBrokerUrl(u) {
+    return /^wss?:\/\/[^\s/$.?#].[^\s]*$/i.test(u);
+  }
+
+  function numOrNull(v) {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // ======================================
+  // APPLICATION STATE
+  // ======================================
+  const state = {
+    topicBase: "",
+    brokerUrl: safeGet("lightmon_broker") || DEFAULT_BROKER,
+    client: null,
+    brokerState: "connecting", // connecting | online | offline
+    deviceState: "unknown",    // unknown | online | offline
+    lastDataAt: 0,
+    packetCount: 0,
+    currentMode: "",           // "manual" | "auto" | ""
+    currentLamp: null,         // true | false | null
+    deviceThreshold: { on: 100, off: 150 },
+    thresholdDirty: false,
+    pendingThreshold: null,    // { on, off, until }
+    pendingCapture: null,      // { refLux, timer }
+    records: [],
+    history: [],               // { ts, ldrLux, photoLux, ldrADC, photoADC, ldrV, photoV }
+    chartMetric: "lux",        // lux | adc | volt
+    statusIntervalId: null,
+    demoMode: false,
+    demoIntervalId: null,
+    demoSim: {
+      ambientLux: 120,
+      mode: "auto",
+      lamp: false,
+      onThreshold: 100,
+      offThreshold: 150
+    }
+  };
+
+  // ======================================
+  // LOGGING & TOASTS
+  // ======================================
+  function formatTime(d = new Date()) {
+    return d.toTimeString().slice(0, 8);
+  }
+
+  function addLog(tag, kind, message) {
+    const list = $("logList");
+    const row = document.createElement("div");
+    row.className = "log-item";
+
+    const t = document.createElement("span");
+    t.className = "log-time";
+    t.textContent = formatTime();
+
+    const badge = document.createElement("span");
+    badge.className = "log-tag " + kind;
+    badge.textContent = tag;
+
+    const msg = document.createElement("span");
+    msg.textContent = message;
+
+    row.append(t, badge, msg);
+    list.prepend(row);
+    while (list.children.length > MAX_LOG_ITEMS) {
+      list.removeChild(list.lastChild);
+    }
+  }
+
+  function showToast(text, kind = "info") {
+    const stack = $("toastStack");
+    const el = document.createElement("div");
+    el.className = "toast " + kind;
+
+    const span = document.createElement("span");
+    span.textContent = text;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn-ghost btn-sm";
+    closeBtn.style.padding = "2px 7px";
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => el.remove());
+
+    el.append(span, closeBtn);
+    stack.appendChild(el);
+
+    setTimeout(() => {
+      if (el.parentNode) el.remove();
+    }, 4200);
+  }
+
+  // ======================================
+  // INITIAL TOPIC PARSING
+  // ======================================
+  const params = new URLSearchParams(location.search);
+  const urlTopicRaw = params.get("topic");
+  let initialTopic = (urlTopicRaw || safeGet("lightmon_topic") || "").trim();
+  let setupWarning = "";
+
+  if (initialTopic && !validTopic(initialTopic)) {
+    if (urlTopicRaw !== null) {
+      setupWarning = "Topic di URL tidak valid. Gunakan huruf, angka, - _ dan / (tanpa spasi, # atau +).";
+    }
+    initialTopic = "";
+  }
+
+  if (urlTopicRaw !== null) {
+    try { history.replaceState(null, "", location.pathname); } catch {}
+  }
+
+  if (initialTopic) {
+    state.topicBase = initialTopic;
+    safeSet("lightmon_topic", initialTopic);
+  }
+
+  // ======================================
+  // LIVE CONNECTION & CONTROL STATE
+  // ======================================
+  function isLive() {
+    if (state.demoMode) return true;
+    return (
+      state.brokerState === "online" &&
+      state.deviceState !== "offline" &&
+      state.lastDataAt !== 0 &&
+      Date.now() - state.lastDataAt <= OFFLINE_TIMEOUT_MS
+    );
+  }
+
+  function isAutoMode() {
+    return state.currentMode === "auto" || state.currentMode === "automatic";
+  }
+
+  function renderStatus() {
+    const pill = $("connPill");
+    const text = $("connText");
+    const dot = pill.querySelector(".dot");
+
+    if (state.demoMode) {
+      pill.className = "status-pill demo";
+      dot.className = "dot pulse";
+      text.textContent = "SIMULATION MODE ACTIVE";
+      $("deviceStatusLabel").textContent = "simulated";
+    } else if (state.brokerState !== "online") {
+      pill.className = "status-pill " + (state.brokerState === "connecting" ? "connecting" : "offline");
+      dot.className = state.brokerState === "connecting" ? "dot pulse" : "dot";
+      text.textContent = state.brokerState === "connecting"
+        ? "MENYAMBUNG KE BROKER..."
+        : "BROKER TERPUTUS, MENCOBA LAGI...";
+      $("deviceStatusLabel").textContent = state.deviceState;
+    } else if (state.deviceState === "offline" || (state.lastDataAt !== 0 && !isLive())) {
+      pill.className = "status-pill offline";
+      dot.className = "dot";
+      text.textContent = "DEVICE OFFLINE";
+      $("deviceStatusLabel").textContent = "offline";
+    } else if (state.lastDataAt === 0) {
+      pill.className = "status-pill connecting";
+      dot.className = "dot pulse";
+      text.textContent = "BROKER OK, MENUNGGU DATA ESP32...";
+      $("deviceStatusLabel").textContent = state.deviceState;
+    } else {
+      pill.className = "status-pill online";
+      dot.className = "dot pulse";
+      text.textContent = "SYSTEM ONLINE";
+      $("deviceStatusLabel").textContent = "online";
+    }
+
+    if (state.lastDataAt === 0) {
+      $("lastSeenLabel").textContent = "---";
+    } else {
+      const sec = Math.max(0, Math.floor((Date.now() - state.lastDataAt) / 1000));
+      $("lastSeenLabel").textContent = sec === 0 ? "baru saja" : sec + " dtk lalu";
+    }
+
+    $("packetCountLabel").textContent = String(state.packetCount);
+
+    const live = isLive();
+    const auto = isAutoMode();
+
+    document.querySelectorAll(".ctl").forEach(btn => {
+      if (btn.classList.contains("lamp-ctl")) {
+        btn.disabled = !live || auto;
+      } else {
+        btn.disabled = !live;
+      }
+    });
+
+    $("manualLockTag").textContent = auto ? "Terkunci di mode AUTOMATIC" : "";
+  }
+
+  // ======================================
+  // DATA FORMATTING & HANDLING
+  // ======================================
+  function setLuxDisplay(el, meterEl, val) {
+    const n = numOrNull(val);
+    if (n === null) {
+      el.textContent = "---";
+      el.classList.remove("uncal");
+      meterEl.style.width = "0%";
+      return null;
+    }
+    if (n < 0) {
+      el.textContent = "Uncalibrated";
+      el.classList.add("uncal");
+      meterEl.style.width = "0%";
+      return null;
+    }
+    el.textContent = n.toFixed(2);
+    el.classList.remove("uncal");
+    const pct = Math.min(100, Math.max(2, (n / 1000) * 100));
+    meterEl.style.width = pct.toFixed(1) + "%";
+    return n;
+  }
+
+  function formatVoltage(v) {
+    const n = numOrNull(v);
+    return n === null ? "--- V" : n.toFixed(3) + " V";
+  }
+
+  function formatADC(v) {
+    const n = numOrNull(v);
+    return n === null ? "---" : String(Math.round(n));
+  }
+
+  function updateLampUI(lampRaw) {
+    const stage = $("lampStage");
+    const text = $("lampText");
+    const sub = $("lampSubHint");
+    const onBtn = $("btnLampOn");
+    const offBtn = $("btnLampOff");
+
+    onBtn.classList.remove("lamp-btn-active-on");
+    offBtn.classList.remove("lamp-btn-active-off");
+
+    if (lampRaw === undefined || lampRaw === null || lampRaw === "") {
+      state.currentLamp = null;
+      stage.classList.remove("is-on");
+      text.textContent = "---";
+      text.className = "lamp-state-text off";
+      sub.textContent = "Menunggu status relay dari ESP32";
+      return;
+    }
+
+    const lampOn = (
+      lampRaw === true ||
+      lampRaw === 1 ||
+      lampRaw === "1" ||
+      String(lampRaw).trim().toLowerCase() === "true"
+    );
+
+    state.currentLamp = lampOn;
+    stage.classList.toggle("is-on", lampOn);
+    text.textContent = lampOn ? "ON" : "OFF";
+    text.className = "lamp-state-text " + (lampOn ? "on" : "off");
+    sub.textContent = lampOn
+      ? (isAutoMode() ? "Dinyalakan otomatis oleh threshold LDR" : "Dinyalakan secara manual")
+      : (isAutoMode() ? "Dimatikan otomatis oleh threshold LDR" : "Dimatikan secara manual");
+
+    if (lampOn) onBtn.classList.add("lamp-btn-active-on");
+    else offBtn.classList.add("lamp-btn-active-off");
+  }
+
+  function updateModeUI(modeRaw) {
+    const normalized = (typeof modeRaw === "string") ? modeRaw.trim().toLowerCase() : "";
+    state.currentMode = normalized;
+
+    $("modeBadge").textContent = "MODE: " + (normalized ? normalized.toUpperCase() : "---");
+    $("btnModeManual").classList.toggle("active", normalized === "manual");
+    $("btnModeAuto").classList.toggle("active", normalized === "auto" || normalized === "automatic");
+  }
+
+  function syncThresholdUI(onVal, offVal) {
+    if (onVal !== null) state.deviceThreshold.on = onVal;
+    if (offVal !== null) state.deviceThreshold.off = offVal;
+
+    // Resolve pending save once device confirms matching values or timeout expires
+    if (state.pendingThreshold) {
+      const matchOn = onVal !== null && Math.abs(onVal - state.pendingThreshold.on) < 0.01;
+      const matchOff = offVal !== null && Math.abs(offVal - state.pendingThreshold.off) < 0.01;
+      if (matchOn && matchOff) {
+        state.pendingThreshold = null;
+        state.thresholdDirty = false;
+        renderThresholdVisuals();
+      } else if (Date.now() > state.pendingThreshold.until) {
+        state.pendingThreshold = null;
+      }
+    }
+
+    if (!state.thresholdDirty &&
+        !state.pendingThreshold &&
+        document.activeElement !== $("onThreshold") &&
+        document.activeElement !== $("offThreshold")) {
+      if (onVal !== null) $("onThreshold").value = onVal;
+      if (offVal !== null) $("offThreshold").value = offVal;
+      renderThresholdVisuals();
+    }
+  }
+
+  function handleData(d, isRetained) {
+    if (!d || typeof d !== "object" || Array.isArray(d)) return;
+
+    const ldrLux = setLuxDisplay($("ldrLux"), $("ldrMeter"), d.ldrLux);
+    const photoLux = setLuxDisplay($("photoLux"), $("photoMeter"), d.photoLux);
+
+    $("ldrADC").textContent = formatADC(d.ldrADC);
+    $("photoADC").textContent = formatADC(d.photoADC);
+    $("ldrV").textContent = formatVoltage(d.ldrVoltage);
+    $("photoV").textContent = formatVoltage(d.photoVoltage);
+
+    updateModeUI(d.mode);
+    updateLampUI(d.lamp);
+
+    const onVal = numOrNull(d.onThreshold);
+    const offVal = numOrNull(d.offThreshold);
+    syncThresholdUI(onVal, offVal);
+
+    if (!isRetained) {
+      state.lastDataAt = Date.now();
+      state.packetCount += 1;
+      if (state.deviceState === "offline" || state.deviceState === "unknown") {
+        state.deviceState = "online";
+      }
+
+      state.history.push({
+        ts: Date.now(),
+        ldrLux: ldrLux,
+        photoLux: photoLux,
+        ldrADC: numOrNull(d.ldrADC),
+        photoADC: numOrNull(d.photoADC),
+        ldrV: numOrNull(d.ldrVoltage),
+        photoV: numOrNull(d.photoVoltage)
+      });
+      if (state.history.length > MAX_HISTORY_POINTS) {
+        state.history.shift();
+      }
+      drawTelemetryChart();
+    }
+
+    renderStatus();
+  }
+
+  // ======================================
+  // THRESHOLD VISUALIZATION & VALIDATION
+  // ======================================
+  function renderThresholdVisuals() {
+    const on = numOrNull($("onThreshold").value);
+    const off = numOrNull($("offThreshold").value);
+
+    $("onThresholdRange").value = on !== null ? Math.min(1000, Math.max(0, on)) : 0;
+    $("offThresholdRange").value = off !== null ? Math.min(1000, Math.max(0, off)) : 0;
+
+    $("thresholdDirtyBadge").classList.toggle("hidden", !state.thresholdDirty);
+    $("btnResetThreshold").classList.toggle("hidden", !state.thresholdDirty);
+
+    if (on === null || off === null || on < 0 || off < 0) {
+      $("thresholdErr").textContent = "Masukkan nilai angka valid (>= 0).";
+      return false;
+    }
+
+    if (off <= on) {
+      $("thresholdErr").textContent = "OFF threshold harus lebih besar dari ON threshold.";
+    } else {
+      $("thresholdErr").textContent = "";
+    }
+
+    const scaleMax = Math.max(300, off * 1.25, on * 1.25);
+    const onPct = Math.min(100, Math.max(0, (on / scaleMax) * 100));
+    const offPct = Math.min(100, Math.max(onPct, (off / scaleMax) * 100));
+
+    $("hystOnZone").style.width = onPct + "%";
+    $("hystBandZone").style.left = onPct + "%";
+    $("hystBandZone").style.width = Math.max(0, offPct - onPct) + "%";
+    $("hystOffZone").style.width = Math.max(0, 100 - offPct) + "%";
+
+    $("hystOnLabel").textContent = on;
+    $("hystOffLabel").textContent = off;
+    $("hystGapLabel").textContent = (off - on).toFixed(off % 1 || on % 1 ? 1 : 0);
+
+    return off > on;
+  }
+
+  function markThresholdDirty() {
+    state.thresholdDirty = true;
+    renderThresholdVisuals();
+  }
+
+  // ======================================
+  // MQTT COMMANDS
+  // ======================================
+  function sendCommand(sub, payload) {
+    if (state.demoMode) {
+      handleDemoCommand(sub, String(payload));
+      return true;
+    }
+
+    if (!state.client || !state.client.connected) {
+      showToast("Belum terhubung ke broker", "err");
+      return false;
+    }
+    if (!isLive()) {
+      showToast("Device sedang offline", "err");
+      return false;
+    }
+
+    const topic = state.topicBase + "/cmd/" + sub;
+    state.client.publish(topic, String(payload));
+    addLog("CMD", "cmd", sub + " -> " + payload);
+    return true;
+  }
+
+  function saveThreshold() {
+    const onRaw = $("onThreshold").value.trim();
+    const offRaw = $("offThreshold").value.trim();
+
+    if (onRaw === "" || offRaw === "") {
+      showToast("Isi kedua nilai threshold", "err");
+      return;
+    }
+
+    const on = Number(onRaw);
+    const off = Number(offRaw);
+    if (!Number.isFinite(on) || !Number.isFinite(off) || on < 0 || off < 0) {
+      showToast("Nilai threshold tidak valid", "err");
+      return;
+    }
+    if (off <= on) {
+      showToast("OFF threshold harus lebih besar dari ON threshold", "err");
+      return;
+    }
+
+    state.pendingThreshold = { on, off, until: Date.now() + 3500 };
+    if (sendCommand("threshold", on + "," + off)) {
+      if (state.demoMode) {
+        state.thresholdDirty = false;
+        state.pendingThreshold = null;
+        renderThresholdVisuals();
+      } else {
+        showToast("Mengirim threshold baru (" + on + " / " + off + " Lux)...", "info");
+      }
+    } else {
+      state.pendingThreshold = null;
+    }
+  }
+
+  function resetThresholdToDevice() {
+    state.thresholdDirty = false;
+    state.pendingThreshold = null;
+    $("onThreshold").value = state.deviceThreshold.on;
+    $("offThreshold").value = state.deviceThreshold.off;
+    renderThresholdVisuals();
+    showToast("Nilai threshold disinkronkan ulang dengan ESP32", "info");
+  }
+
+  function captureCalibration() {
+    const raw = $("referenceLux").value.trim();
+    const lux = Number(raw);
+    if (raw === "" || !Number.isFinite(lux) || lux <= 0) {
+      showToast("Masukkan nilai lux referensi yang valid (> 0)", "err");
+      return;
+    }
+
+    if (state.pendingCapture && state.pendingCapture.timer) {
+      clearTimeout(state.pendingCapture.timer);
+    }
+
+    const btn = $("btnCapture");
+    btn.textContent = "CAPTURING...";
+    state.pendingCapture = {
+      refLux: lux,
+      timer: setTimeout(() => {
+        state.pendingCapture = null;
+        btn.textContent = "CAPTURE DATA";
+      }, 4000)
+    };
+
+    if (!sendCommand("capture", raw)) {
+      clearTimeout(state.pendingCapture.timer);
+      state.pendingCapture = null;
+      btn.textContent = "CAPTURE DATA";
+    }
+  }
+
+  // ======================================
+  // CALIBRATION RECORDS & CURVE
+  // ======================================
+  function recordsKey() {
+    return "lightmon_records_" + (state.demoMode ? "__demo__" : state.topicBase);
+  }
+
+  function isValidRecord(r) {
+    return r &&
+      typeof r === "object" &&
+      !Array.isArray(r) &&
+      numOrNull(r.referenceLux) !== null &&
+      numOrNull(r.ldrADC) !== null &&
+      numOrNull(r.photoADC) !== null &&
+      numOrNull(r.ldrVoltage) !== null &&
+      numOrNull(r.photoVoltage) !== null;
+  }
+
+  function loadRecords() {
+    try {
+      const parsed = JSON.parse(safeGet(recordsKey()) || "[]");
+      state.records = Array.isArray(parsed) ? parsed.filter(isValidRecord) : [];
+    } catch {
+      state.records = [];
+    }
+    renderRecords();
+  }
+
+  function saveRecords() {
+    if (!safeSet(recordsKey(), JSON.stringify(state.records))) {
+      showToast("Gagal menyimpan data kalibrasi (localStorage penuh/diblokir)", "err");
+    }
+    renderRecords();
+  }
+
+  function renderRecords() {
+    $("recordCount").textContent = String(state.records.length);
+    const tbody = $("recordsTbody");
+    tbody.innerHTML = "";
+
+    if (state.records.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "empty-row";
+      td.textContent = "Belum ada data kalibrasi.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      drawCalibrationCurve();
+      return;
+    }
+
+    state.records.forEach((r, idx) => {
+      const tr = document.createElement("tr");
+
+      const cIdx = document.createElement("td");
+      cIdx.textContent = String(idx + 1);
+
+      const cLux = document.createElement("td");
+      cLux.className = "mono";
+      cLux.textContent = Number(r.referenceLux).toFixed(2);
+
+      const cLdr = document.createElement("td");
+      cLdr.className = "mono";
+      cLdr.textContent = Math.round(Number(r.ldrADC)) + " / " + Number(r.ldrVoltage).toFixed(2) + "V";
+
+      const cPhoto = document.createElement("td");
+      cPhoto.className = "mono";
+      cPhoto.textContent = Math.round(Number(r.photoADC)) + " / " + Number(r.photoVoltage).toFixed(2) + "V";
+
+      const cDel = document.createElement("td");
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-ghost btn-sm";
+      delBtn.style.padding = "3px 8px";
+      delBtn.title = "Hapus baris ini";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        state.records.splice(idx, 1);
+        saveRecords();
+        showToast("Record #" + (idx + 1) + " dihapus", "info");
+      });
+      cDel.appendChild(delBtn);
+
+      tr.append(cIdx, cLux, cLdr, cPhoto, cDel);
+      tbody.appendChild(tr);
+    });
+
+    drawCalibrationCurve();
+  }
+
+  function drawCalibrationCurve() {
+    const svg = $("calSvg");
+    const W = 280, H = 175, P = 24;
+    svg.innerHTML = "";
+
+    const ns = "http://www.w3.org/2000/svg";
+    const mk = (tag, attrs) => {
+      const el = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      return el;
+    };
+
+    // Axes
+    svg.appendChild(mk("line", { x1: P, y1: H - P, x2: W - 10, y2: H - P, stroke: "#334155", "stroke-width": 1 }));
+    svg.appendChild(mk("line", { x1: P, y1: 10, x2: P, y2: H - P, stroke: "#334155", "stroke-width": 1 }));
+
+    if (state.records.length === 0) {
+      const txt = mk("text", { x: W / 2, y: H / 2, fill: "#64748b", "font-size": 11, "text-anchor": "middle" });
+      txt.textContent = "Capture 2+ titik untuk melihat kurva";
+      svg.appendChild(txt);
+      return;
+    }
+
+    const sorted = [...state.records].sort((a, b) => Number(a.referenceLux) - Number(b.referenceLux));
+    const maxLux = Math.max(10, ...sorted.map(r => Number(r.referenceLux)));
+    const maxAdc = 4095;
+
+    const toX = lux => P + (lux / maxLux) * (W - P - 14);
+    const toY = adc => (H - P) - (Math.min(maxAdc, Math.max(0, adc)) / maxAdc) * (H - P - 16);
+
+    // Polylines
+    const ldrPts = sorted.map(r => `${toX(Number(r.referenceLux)).toFixed(1)},${toY(Number(r.ldrADC)).toFixed(1)}`).join(" ");
+    const photoPts = sorted.map(r => `${toX(Number(r.referenceLux)).toFixed(1)},${toY(Number(r.photoADC)).toFixed(1)}`).join(" ");
+
+    if (sorted.length > 1) {
+      svg.appendChild(mk("polyline", { points: ldrPts, fill: "none", stroke: "#38bdf8", "stroke-width": 1.8, opacity: 0.8 }));
+      svg.appendChild(mk("polyline", { points: photoPts, fill: "none", stroke: "#a78bfa", "stroke-width": 1.8, opacity: 0.8 }));
+    }
+
+    sorted.forEach(r => {
+      const x = toX(Number(r.referenceLux));
+      svg.appendChild(mk("circle", { cx: x, cy: toY(Number(r.ldrADC)), r: 3.3, fill: "#38bdf8" }));
+      svg.appendChild(mk("circle", { cx: x, cy: toY(Number(r.photoADC)), r: 3.3, fill: "#a78bfa" }));
+    });
+
+    const lblX = mk("text", { x: W - 12, y: H - 6, fill: "#64748b", "font-size": 9, "text-anchor": "end" });
+    lblX.textContent = "Lux (max " + maxLux.toFixed(0) + ")";
+    svg.appendChild(lblX);
+
+    const lblY = mk("text", { x: P + 4, y: 16, fill: "#64748b", "font-size": 9 });
+    lblY.textContent = "ADC 4095";
+    svg.appendChild(lblY);
+  }
+
+  function exportCSV() {
+    if (state.records.length === 0) {
+      showToast("Belum ada data kalibrasi untuk diexport", "err");
+      return;
+    }
+
+    let csv = "Reference_Lux,LDR_ADC,Photo_ADC,LDR_AO_V,Photo_AO_V\n";
+    state.records.forEach(r => {
+      if (!isValidRecord(r)) return;
+      csv +=
+        Number(r.referenceLux).toFixed(2) + "," +
+        Math.round(Number(r.ldrADC)) + "," +
+        Math.round(Number(r.photoADC)) + "," +
+        Number(r.ldrVoltage).toFixed(3) + "," +
+        Number(r.photoVoltage).toFixed(3) + "\n";
+    });
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "calibration.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Exported " + state.records.length + " records ke calibration.csv", "ok");
+  }
+
+  // ======================================
+  // REAL-TIME TELEMETRY CANVAS CHART
+  // ======================================
+  let hoverIdx = -1;
+
+  function drawTelemetryChart() {
+    const canvas = $("telemetryCanvas");
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0) return;
+
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const W = rect.width;
+    const H = rect.height;
+    const padL = 44, padR = 14, padT = 14, padB = 22;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    ctx.clearRect(0, 0, W, H);
+
+    const metric = state.chartMetric;
+    const getPair = pt => {
+      if (metric === "lux") return [pt.ldrLux, pt.photoLux];
+      if (metric === "adc") return [pt.ldrADC, pt.photoADC];
+      return [pt.ldrV, pt.photoV];
+    };
+
+    const vals = [];
+    state.history.forEach(p => {
+      const [a, b] = getPair(p);
+      if (a !== null) vals.push(a);
+      if (b !== null) vals.push(b);
+    });
+
+    let yMax = metric === "adc" ? 4095 : (metric === "volt" ? 3.3 : 300);
+    if (metric === "lux") {
+      yMax = Math.max(200, state.deviceThreshold.off * 1.25, ...(vals.length ? vals : [0])) * 1.08;
+    } else if (vals.length && Math.max(...vals) > yMax) {
+      yMax = Math.max(...vals) * 1.1;
+    }
+
+    // Horizontal grid lines
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+    ctx.fillStyle = "#64748b";
+    ctx.font = "11px ui-monospace, monospace";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (plotH * i) / 4;
+      const v = yMax * (1 - i / 4);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      ctx.fillText(metric === "volt" ? v.toFixed(1) : String(Math.round(v)), padL - 6, y);
+    }
+
+    const toY = v => padT + plotH - (Math.min(yMax, Math.max(0, v)) / yMax) * plotH;
+
+    // Draw threshold dashed lines in Lux mode
+    $("thresholdLegend").style.display = metric === "lux" ? "inline-flex" : "none";
+    if (metric === "lux") {
+      [
+        { val: state.deviceThreshold.on, color: "rgba(245, 158, 11, 0.65)", label: "ON" },
+        { val: state.deviceThreshold.off, color: "rgba(148, 163, 184, 0.55)", label: "OFF" }
+      ].forEach(t => {
+        if (t.val <= yMax) {
+          const y = toY(t.val);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = t.color;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(W - padR, y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
+
+    if (state.history.length === 0) {
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "center";
+      ctx.font = "12px Inter, sans-serif";
+      ctx.fillText("Menunggu paket data sensor...", padL + plotW / 2, padT + plotH / 2);
+      return;
+    }
+
+    const stepX = state.history.length > 1 ? plotW / (state.history.length - 1) : 0;
+    const toX = i => padL + (state.history.length === 1 ? plotW / 2 : i * stepX);
+
+    function drawSeries(getter, color, fillAlpha) {
+      const pts = [];
+      state.history.forEach((pt, i) => {
+        const v = getter(pt);
+        if (v !== null) pts.push({ x: toX(i), y: toY(v), i });
+      });
+      if (pts.length === 0) return;
+
+      if (pts.length > 1) {
+        ctx.beginPath();
+        pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.lineTo(pts[pts.length - 1].x, padT + plotH);
+        ctx.lineTo(pts[0].x, padT + plotH);
+        ctx.closePath();
+        ctx.fillStyle = fillAlpha;
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+    }
+
+    drawSeries(p => getPair(p)[1], "#a78bfa", "rgba(167, 139, 250, 0.08)");
+    drawSeries(p => getPair(p)[0], "#38bdf8", "rgba(56, 189, 248, 0.12)");
+
+    // Hover crosshair
+    if (hoverIdx >= 0 && hoverIdx < state.history.length) {
+      const x = toX(hoverIdx);
+      ctx.strokeStyle = "rgba(241, 245, 249, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + plotH);
+      ctx.stroke();
+
+      const [v1, v2] = getPair(state.history[hoverIdx]);
+      if (v1 !== null) {
+        ctx.beginPath();
+        ctx.arc(x, toY(v1), 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+      }
+      if (v2 !== null) {
+        ctx.beginPath();
+        ctx.arc(x, toY(v2), 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#a78bfa";
+        ctx.fill();
+      }
+    }
+  }
+
+  $("telemetryCanvas").addEventListener("mousemove", e => {
+    if (state.history.length === 0) return;
+    const rect = e.target.getBoundingClientRect();
+    const padL = 44, padR = 14;
+    const plotW = rect.width - padL - padR;
+    const relX = Math.min(plotW, Math.max(0, e.clientX - rect.left - padL));
+    const idx = state.history.length === 1
+      ? 0
+      : Math.round((relX / plotW) * (state.history.length - 1));
+
+    hoverIdx = idx;
+    const pt = state.history[idx];
+    const tt = $("chartTooltip");
+    const unit = state.chartMetric === "lux" ? " Lux" : (state.chartMetric === "volt" ? " V" : "");
+    const f = v => v === null ? "---" : (state.chartMetric === "adc" ? Math.round(v) : v.toFixed(state.chartMetric === "volt" ? 3 : 2)) + unit;
+    const [a, b] = state.chartMetric === "lux"
+      ? [pt.ldrLux, pt.photoLux]
+      : (state.chartMetric === "adc" ? [pt.ldrADC, pt.photoADC] : [pt.ldrV, pt.photoV]);
+
+    tt.textContent = `${formatTime(new Date(pt.ts))} | LDR: ${f(a)} | Photo: ${f(b)}`;
+    tt.style.display = "block";
+    tt.style.left = Math.min(rect.width - 210, Math.max(8, e.clientX - rect.left + 12)) + "px";
+    tt.style.top = "42px";
+    drawTelemetryChart();
+  });
+
+  $("telemetryCanvas").addEventListener("mouseleave", () => {
+    hoverIdx = -1;
+    $("chartTooltip").style.display = "none";
+    drawTelemetryChart();
+  });
+
+  // ======================================
+  // SIMULATION (DEMO) ENGINE
+  // ======================================
+  function startDemoMode() {
+    teardownMQTT();
+    state.demoMode = true;
+    state.packetCount = 0;
+    state.history = [];
+    state.thresholdDirty = false;
+    state.pendingThreshold = null;
+
+    $("setupView").classList.add("hidden");
+    $("appView").classList.remove("hidden");
+    $("topbarActions").classList.remove("hidden");
+    $("demoControlBar").classList.remove("hidden");
+    $("btnToggleDemo").textContent = "Simulation: ON";
+    $("headerTopicChip").classList.remove("hidden");
+    $("headerTopicChip").textContent = "demo/simulator";
+    $("topicLabel").textContent = "demo/simulator";
+    $("brokerLabel").textContent = "Local Interactive Simulator";
+
+    loadRecords();
+    addLog("DEMO", "info", "Mode simulasi interaktif dimulai.");
+    showToast("Mode simulasi aktif — uji slider cahaya & kontrol lampu", "info");
+
+    const emitDemo = () => {
+      const jitter = (Math.random() - 0.5) * 4;
+      const lux = Math.max(1, state.demoSim.ambientLux + jitter);
+      const photoLux = Math.max(1, lux * 0.96 + (Math.random() - 0.5) * 2);
+
+      if (state.demoSim.mode === "auto") {
+        if (lux < state.demoSim.onThreshold) state.demoSim.lamp = true;
+        else if (lux > state.demoSim.offThreshold) state.demoSim.lamp = false;
+      }
+
+      const ldrADC = Math.min(4095, Math.max(20, Math.round(lux * 6.8)));
+      const photoADC = Math.min(4095, Math.max(20, Math.round(photoLux * 6.4)));
+
+      handleData({
+        ldrLux: lux,
+        photoLux: photoLux,
+        ldrADC: ldrADC,
+        photoADC: photoADC,
+        ldrVoltage: (ldrADC / 4095) * 3.3,
+        photoVoltage: (photoADC / 4095) * 3.3,
+        mode: state.demoSim.mode,
+        lamp: state.demoSim.lamp ? 1 : 0,
+        onThreshold: state.demoSim.onThreshold,
+        offThreshold: state.demoSim.offThreshold
+      }, false);
+    };
+
+    emitDemo();
+    state.demoIntervalId = setInterval(emitDemo, 1000);
+    if (state.statusIntervalId) clearInterval(state.statusIntervalId);
+    state.statusIntervalId = setInterval(renderStatus, 1000);
+  }
+
+  function stopDemoMode() {
+    if (state.demoIntervalId) {
+      clearInterval(state.demoIntervalId);
+      state.demoIntervalId = null;
+    }
+    state.demoMode = false;
+    $("demoControlBar").classList.add("hidden");
+    $("btnToggleDemo").textContent = "Simulation: OFF";
+  }
+
+  function handleDemoCommand(sub, payload) {
+    addLog("CMD", "cmd", "[SIM] " + sub + " -> " + payload);
+    if (sub === "mode") {
+      if (payload === "manual" || payload === "auto") {
+        state.demoSim.mode = payload;
+        addLog("ACK", "ok", "Mode diubah ke " + payload.toUpperCase());
+        showToast("Mode diubah ke " + payload.toUpperCase(), "ok");
+      }
+    } else if (sub === "lamp") {
+      if (state.demoSim.mode === "auto") {
+        addLog("ACK", "err", "Manual lamp rejected in AUTO mode");
+        showToast("Ditolak: mode AUTOMATIC sedang aktif", "err");
+      } else {
+        state.demoSim.lamp = payload === "1";
+        showToast("Lampu " + (state.demoSim.lamp ? "ON" : "OFF"), "ok");
+      }
+    } else if (sub === "threshold") {
+      const [onStr, offStr] = payload.split(",");
+      state.demoSim.onThreshold = Number(onStr);
+      state.demoSim.offThreshold = Number(offStr);
+      showToast("Threshold simulasi disimpan", "ok");
+    } else if (sub === "capture") {
+      const refLux = Number(payload);
+      const ldrADC = Math.min(4095, Math.max(20, Math.round(state.demoSim.ambientLux * 6.8)));
+      const photoADC = Math.min(4095, Math.max(20, Math.round(state.demoSim.ambientLux * 6.4)));
+      const rec = {
+        referenceLux: refLux,
+        ldrADC,
+        photoADC,
+        ldrVoltage: (ldrADC / 4095) * 3.3,
+        photoVoltage: (photoADC / 4095) * 3.3
+      };
+      state.records.push(rec);
+      saveRecords();
+      $("referenceLux").value = "";
+      if (state.pendingCapture) {
+        clearTimeout(state.pendingCapture.timer);
+        state.pendingCapture = null;
+      }
+      $("btnCapture").textContent = "CAPTURE DATA";
+      showToast("Captured record (" + refLux + " Lux)", "ok");
+    }
+  }
+
+  // ======================================
+  // MQTT CONNECTION LIFECYCLE
+  // ======================================
+  function teardownMQTT() {
+    if (state.client) {
+      try {
+        state.client.removeAllListeners();
+        state.client.end(true);
+      } catch {}
+      state.client = null;
+    }
+  }
+
+  function connectMQTT() {
+    stopDemoMode();
+    teardownMQTT();
+
+    $("setupView").classList.add("hidden");
+    $("appView").classList.remove("hidden");
+    $("topbarActions").classList.remove("hidden");
+    $("headerTopicChip").classList.remove("hidden");
+    $("headerTopicChip").textContent = state.topicBase;
+
+    $("brokerLabel").textContent = state.brokerUrl;
+    $("topicLabel").textContent = state.topicBase;
+
+    state.brokerState = "connecting";
+    state.deviceState = "unknown";
+    state.lastDataAt = 0;
+    state.packetCount = 0;
+    state.history = [];
+    state.thresholdDirty = false;
+    state.pendingThreshold = null;
+
+    loadRecords();
+    renderStatus();
+    drawTelemetryChart();
+
+    if (typeof mqtt === "undefined") {
+      state.brokerState = "offline";
+      renderStatus();
+      addLog("ERR", "err", "Library mqtt.min.js gagal dimuat (periksa koneksi internet).");
+      showToast("Library MQTT gagal dimuat", "err");
+      return;
+    }
+
+    const TOPIC_DATA = state.topicBase + "/data";
+    const TOPIC_STATUS = state.topicBase + "/status";
+    const TOPIC_ACK = state.topicBase + "/ack";
+    const TOPIC_RECORD = state.topicBase + "/record";
+
+    addLog("MQTT", "info", "Menyambung ke " + state.brokerUrl + "...");
+
+    const client = mqtt.connect(state.brokerUrl, {
+      clientId: "web-" + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      reconnectPeriod: 3000,
+      connectTimeout: 8000
+    });
+    state.client = client;
+
+    client.on("connect", () => {
+      if (state.client !== client) return;
+      state.brokerState = "online";
+      addLog("MQTT", "ok", "Terhubung ke broker.");
+      client.subscribe([TOPIC_DATA, TOPIC_STATUS, TOPIC_ACK, TOPIC_RECORD], { qos: 0 }, err => {
+        if (err) {
+          addLog("ERR", "err", "Gagal subscribe topik MQTT");
+          showToast("Gagal subscribe ke topik MQTT", "err");
+        } else {
+          addLog("SUB", "info", "Subscribed: " + state.topicBase + "/#");
+        }
+      });
+      renderStatus();
+    });
+
+    client.on("reconnect", () => {
+      if (state.client !== client) return;
+      state.brokerState = "connecting";
+      renderStatus();
+    });
+
+    client.on("offline", () => {
+      if (state.client !== client) return;
+      state.brokerState = "offline";
+      renderStatus();
+    });
+
+    client.on("close", () => {
+      if (state.client !== client) return;
+      state.brokerState = "offline";
+      renderStatus();
+    });
+
+    client.on("error", err => {
+      if (state.client !== client) return;
+      state.brokerState = "offline";
+      addLog("ERR", "err", "Broker error: " + (err && err.message ? err.message : "unknown"));
+      renderStatus();
+    });
+
+    client.on("message", (topic, payload, packet) => {
+      if (state.client !== client) return;
+      const text = payload.toString();
+      const isRetained = Boolean(packet && packet.retain);
+
+      if (topic === TOPIC_STATUS) {
+        state.deviceState = text.trim().toLowerCase();
+        addLog("STAT", state.deviceState === "online" ? "ok" : "err", "ESP32 status: " + state.deviceState);
+        renderStatus();
+      } else if (topic === TOPIC_DATA) {
+        try {
+          handleData(JSON.parse(text), isRetained);
+        } catch {
+          console.warn("Payload tidak valid:", text);
+        }
+      } else if (topic === TOPIC_ACK) {
+        const trimmed = text.trim();
+        const isErr = trimmed.toUpperCase().startsWith("ERR");
+        const cleanMsg = isErr
+          ? trimmed.replace(/^ERR\s*:?\s*/i, "") || "Perintah ditolak"
+          : (trimmed === "OK" ? "Perintah diterima" : trimmed);
+
+        if (isErr && state.pendingThreshold) {
+          state.pendingThreshold = null;
+        }
+        if (isErr && state.pendingCapture) {
+          clearTimeout(state.pendingCapture.timer);
+          state.pendingCapture = null;
+          $("btnCapture").textContent = "CAPTURE DATA";
+        }
+
+        addLog("ACK", isErr ? "err" : "ok", cleanMsg);
+        showToast(cleanMsg, isErr ? "err" : "ok");
+      } else if (topic === TOPIC_RECORD) {
+        if (isRetained) return;
+        try {
+          const rec = JSON.parse(text);
+          if (!isValidRecord(rec)) {
+            console.warn("Record tidak lengkap:", text);
+            return;
+          }
+          state.records.push(rec);
+          saveRecords();
+          $("referenceLux").value = "";
+          if (state.pendingCapture) {
+            clearTimeout(state.pendingCapture.timer);
+            state.pendingCapture = null;
+          }
+          $("btnCapture").textContent = "CAPTURE DATA";
+          addLog("REC", "ok", "Captured: " + Number(rec.referenceLux).toFixed(2) + " Lux (LDR ADC " + Math.round(rec.ldrADC) + ")");
+          showToast("Data kalibrasi direkam (" + Number(rec.referenceLux).toFixed(2) + " Lux)", "ok");
+        } catch {
+          console.warn("Record tidak valid:", text);
+        }
+      }
+    });
+
+    if (state.statusIntervalId) clearInterval(state.statusIntervalId);
+    state.statusIntervalId = setInterval(renderStatus, 1000);
+  }
+
+  // ======================================
+  // EVENT WIRING
+  // ======================================
+  function syncBrokerSelect(selectEl, wrapEl, customEl, url) {
+    if (KNOWN_BROKERS.includes(url)) {
+      selectEl.value = url;
+      wrapEl.classList.add("hidden");
+    } else {
+      selectEl.value = "custom";
+      wrapEl.classList.remove("hidden");
+      customEl.value = url;
+    }
+  }
+
+  $("setupBrokerSelect").addEventListener("change", () => {
+    $("setupCustomBrokerWrap").classList.toggle("hidden", $("setupBrokerSelect").value !== "custom");
+  });
+
+  $("modalBrokerSelect").addEventListener("change", () => {
+    $("modalCustomBrokerWrap").classList.toggle("hidden", $("modalBrokerSelect").value !== "custom");
+  });
+
+  $("setupForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const t = $("topicInput").value.trim();
+    if (!validTopic(t)) {
+      $("setupErr").textContent = "Topic hanya boleh huruf, angka, - _ dan / (tanpa spasi, # atau +).";
+      return;
+    }
+
+    const sel = $("setupBrokerSelect").value;
+    const broker = sel === "custom" ? $("setupCustomBroker").value.trim() : sel;
+    if (!validBrokerUrl(broker)) {
+      $("setupErr").textContent = "URL Broker harus diawali wss:// atau ws:// yang valid.";
+      return;
+    }
+
+    $("setupErr").textContent = "";
+    state.topicBase = t;
+    state.brokerUrl = broker;
+    safeSet("lightmon_topic", t);
+    safeSet("lightmon_broker", broker);
+    connectMQTT();
+  });
+
+  $("btnStartDemoFromSetup").addEventListener("click", startDemoMode);
+
+  $("btnToggleDemo").addEventListener("click", () => {
+    if (state.demoMode) {
+      stopDemoMode();
+      if (state.topicBase) {
+        connectMQTT();
+      } else {
+        $("appView").classList.add("hidden");
+        $("topbarActions").classList.add("hidden");
+        $("headerTopicChip").classList.add("hidden");
+        $("setupView").classList.remove("hidden");
+      }
+    } else {
+      startDemoMode();
+    }
+  });
+
+  $("simAmbientSlider").addEventListener("input", e => {
+    state.demoSim.ambientLux = Number(e.target.value);
+    $("simAmbientLabel").textContent = state.demoSim.ambientLux + " Lux";
+  });
+
+  $("btnReconnect").addEventListener("click", () => {
+    if (state.demoMode) {
+      showToast("Sedang di mode simulasi", "info");
+      return;
+    }
+    if (state.topicBase) connectMQTT();
+  });
+
+  $("btnChangeTopic").addEventListener("click", () => {
+    stopDemoMode();
+    teardownMQTT();
+    if (state.statusIntervalId) {
+      clearInterval(state.statusIntervalId);
+      state.statusIntervalId = null;
+    }
+    state.topicBase = "";
+    safeRemove("lightmon_topic");
+    $("appView").classList.add("hidden");
+    $("topbarActions").classList.add("hidden");
+    $("headerTopicChip").classList.add("hidden");
+    $("setupView").classList.remove("hidden");
+    $("topicInput").value = "";
+    $("topicInput").focus();
+  });
+
+  // Settings Modal
+  function openSettings() {
+    $("modalErr").textContent = "";
+    $("modalTopicInput").value = state.topicBase;
+    syncBrokerSelect($("modalBrokerSelect"), $("modalCustomBrokerWrap"), $("modalCustomBroker"), state.brokerUrl);
+    $("settingsModal").classList.add("open");
+  }
+
+  function closeSettings() {
+    $("settingsModal").classList.remove("open");
+  }
+
+  $("btnOpenSettings").addEventListener("click", openSettings);
+  $("btnCloseSettings").addEventListener("click", closeSettings);
+  $("btnCancelSettings").addEventListener("click", closeSettings);
+  $("settingsModal").addEventListener("click", e => {
+    if (e.target === $("settingsModal")) closeSettings();
+  });
+
+  $("btnApplySettings").addEventListener("click", () => {
+    const t = $("modalTopicInput").value.trim();
+    if (!validTopic(t)) {
+      $("modalErr").textContent = "Topic hanya boleh huruf, angka, - _ dan / (tanpa spasi, # atau +).";
+      return;
+    }
+    const sel = $("modalBrokerSelect").value;
+    const broker = sel === "custom" ? $("modalCustomBroker").value.trim() : sel;
+    if (!validBrokerUrl(broker)) {
+      $("modalErr").textContent = "URL Broker harus diawali wss:// atau ws://.";
+      return;
+    }
+
+    state.topicBase = t;
+    state.brokerUrl = broker;
+    safeSet("lightmon_topic", t);
+    safeSet("lightmon_broker", broker);
+    closeSettings();
+    connectMQTT();
+  });
+
+  // Controls
+  $("btnModeManual").addEventListener("click", () => sendCommand("mode", "manual"));
+  $("btnModeAuto").addEventListener("click", () => sendCommand("mode", "auto"));
+  $("btnLampOn").addEventListener("click", () => sendCommand("lamp", "1"));
+  $("btnLampOff").addEventListener("click", () => sendCommand("lamp", "0"));
+
+  // Threshold inputs & sliders
+  $("onThreshold").addEventListener("input", markThresholdDirty);
+  $("offThreshold").addEventListener("input", markThresholdDirty);
+
+  $("onThresholdRange").addEventListener("input", e => {
+    $("onThreshold").value = e.target.value;
+    markThresholdDirty();
+  });
+
+  $("offThresholdRange").addEventListener("input", e => {
+    $("offThreshold").value = e.target.value;
+    markThresholdDirty();
+  });
+
+  $("btnSaveThreshold").addEventListener("click", saveThreshold);
+  $("btnResetThreshold").addEventListener("click", resetThresholdToDevice);
+
+  // Chart metric switcher
+  $("chartMetricSeg").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-metric]");
+    if (!btn) return;
+    state.chartMetric = btn.dataset.metric;
+    $("chartMetricSeg").querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn));
+    drawTelemetryChart();
+  });
+
+  // Calibration controls
+  $("btnCapture").addEventListener("click", captureCalibration);
+  $("referenceLux").addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      captureCalibration();
+    }
+  });
+  $("btnExportCSV").addEventListener("click", exportCSV);
+
+  // Non-blocking Clear Records modal
+  $("btnClearRecords").addEventListener("click", () => {
+    if (state.records.length === 0) {
+      showToast("Tidak ada data kalibrasi untuk dihapus", "info");
+      return;
+    }
+    $("confirmClearCount").textContent = String(state.records.length);
+    $("confirmClearModal").classList.add("open");
+  });
+
+  $("btnCancelClear").addEventListener("click", () => $("confirmClearModal").classList.remove("open"));
+  $("confirmClearModal").addEventListener("click", e => {
+    if (e.target === $("confirmClearModal")) $("confirmClearModal").classList.remove("open");
+  });
+  $("btnConfirmClear").addEventListener("click", () => {
+    state.records = [];
+    saveRecords();
+    $("confirmClearModal").classList.remove("open");
+    addLog("CAL", "info", "Semua rekaman kalibrasi dihapus.");
+    showToast("Records cleared", "ok");
+  });
+
+  $("btnClearLog").addEventListener("click", () => {
+    $("logList").innerHTML = "";
+    addLog("SYS", "info", "Log dibersihkan.");
+  });
+
+  window.addEventListener("resize", drawTelemetryChart);
+
+  // ======================================
+  // BOOT
+  // ======================================
+  syncBrokerSelect($("setupBrokerSelect"), $("setupCustomBrokerWrap"), $("setupCustomBroker"), state.brokerUrl);
+  renderThresholdVisuals();
+
+  if (state.topicBase) {
+    connectMQTT();
+  } else {
+    $("setupView").classList.remove("hidden");
+    if (setupWarning) $("setupErr").textContent = setupWarning;
+  }
+})();
+</script>
+</body>
+</html>
